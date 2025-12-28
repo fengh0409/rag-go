@@ -65,8 +65,19 @@ func (h *RAGHandler) Upload(c *gin.Context) {
 	ctx := c.Request.Context()
 	docs, err := loader.LoadDocument(ctx, dst)
 	if err != nil {
+		fmt.Printf("Error loading document %s: %v\n", dst, err)
 		c.JSON(http.StatusInternalServerError, gin.H{"error": fmt.Sprintf("Failed to load document: %v", err)})
 		return
+	}
+
+	fmt.Printf("Loaded document %s, got %d documents/pages\n", dst, len(docs))
+	if len(docs) > 0 {
+		fmt.Printf("First doc content length: %d\n", len(docs[0].PageContent))
+		if len(docs[0].PageContent) > 100 {
+			fmt.Printf("First 100 chars: %s\n", docs[0].PageContent[:100])
+		} else {
+			fmt.Printf("Content: %s\n", docs[0].PageContent)
+		}
 	}
 
 	// Split documents
@@ -75,6 +86,7 @@ func (h *RAGHandler) Upload(c *gin.Context) {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": fmt.Sprintf("Failed to split document: %v", err)})
 		return
 	}
+	fmt.Printf("Split into %d chunks\n", len(chunks))
 
 	// Add to store
 	if err := h.store.AddDocuments(ctx, chunks); err != nil {
@@ -126,11 +138,17 @@ func (h *RAGHandler) Chat(c *gin.Context) {
 
 	// 2. Build context
 	contextContent := ""
-	sources := make([]string, 0, len(relevantDocs))
+	sourceMap := make(map[string]bool)
+	var uniqueSources []string
+
 	for _, doc := range relevantDocs {
 		contextContent += doc.PageContent + "\n"
 		if src, ok := doc.Metadata["source"].(string); ok {
-			sources = append(sources, src)
+			baseName := filepath.Base(src)
+			if !sourceMap[baseName] {
+				sourceMap[baseName] = true
+				uniqueSources = append(uniqueSources, baseName)
+			}
 		}
 	}
 
@@ -140,8 +158,16 @@ func (h *RAGHandler) Chat(c *gin.Context) {
 		historyStr += fmt.Sprintf("%s: %s\n", msg.Role, msg.Content)
 	}
 
+	uploadedFiles, err := getUploadedFiles()
+	if err != nil {
+		fmt.Printf("Error getting uploaded files: %v\n", err)
+	}
+
 	prompt := fmt.Sprintf(`你是一个有用的助手。请使用以下检索到的上下文来回答问题。
 如果上下文中不包含答案，请使用你自己的知识回答，但必须以“注意：在提供的文档中未找到相关信息，以下是基于通用知识的回答：”作为开头。
+
+当前已上传的文件列表：
+%s
 
 上下文：
 %s
@@ -150,7 +176,7 @@ func (h *RAGHandler) Chat(c *gin.Context) {
 %s
 
 问题： %s
-回答：`, contextContent, historyStr, req.Query)
+回答：`, uploadedFiles, contextContent, historyStr, req.Query)
 
 	answer, err := llms.GenerateFromSinglePrompt(ctx, h.llm, prompt)
 	if err != nil {
@@ -158,8 +184,39 @@ func (h *RAGHandler) Chat(c *gin.Context) {
 		return
 	}
 
+	// Append sources to the answer
+	if len(uniqueSources) > 0 {
+		answer += "\n\n引用文档："
+		for _, src := range uniqueSources {
+			answer += "\n- " + src
+		}
+	}
+
 	c.JSON(http.StatusOK, ChatResponse{
 		Answer:  answer,
-		Sources: sources,
+		Sources: nil, // Sources are now appended to the answer
 	})
+}
+
+func getUploadedFiles() (string, error) {
+	tempDir := "data/uploads"
+	files, err := os.ReadDir(tempDir)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return "暂无上传文件", nil
+		}
+		return "", err
+	}
+
+	if len(files) == 0 {
+		return "暂无上传文件", nil
+	}
+
+	var fileList string
+	for _, file := range files {
+		if !file.IsDir() {
+			fileList += "- " + file.Name() + "\n"
+		}
+	}
+	return fileList, nil
 }

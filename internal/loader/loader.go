@@ -23,26 +23,40 @@ func LoadDocument(ctx context.Context, filePath string) ([]schema.Document, erro
 	ext := strings.ToLower(filepath.Ext(filePath))
 	var loader DocumentLoader
 
+	file, err := os.Open(filePath)
+	if err != nil {
+		return nil, fmt.Errorf("failed to open file: %w", err)
+	}
+	defer file.Close()
+
 	switch ext {
 	case ".txt", ".md":
 		// For txt and md, we can use the standard TextLoader
-		file, err := os.Open(filePath)
-		if err != nil {
-			return nil, fmt.Errorf("failed to open file: %w", err)
-		}
-		// Note: TextLoader doesn't close the file, so we need to ensure it's handled if needed,
-		// but langchaingo's TextLoader reads it all in Load().
-		// However, standard usage is passing io.Reader.
-		// Let's use documentloaders.NewText for simplicity.
 		loader = documentloaders.NewText(file)
 	case ".pdf":
-		// TODO: Implement PDF loader
-		return loadPDF(ctx, filePath)
+		info, err := file.Stat()
+		if err != nil {
+			return nil, fmt.Errorf("failed to stat file: %w", err)
+		}
+		loader = documentloaders.NewPDF(file, info.Size())
 	default:
 		return nil, fmt.Errorf("unsupported file extension: %s", ext)
 	}
 
-	return loader.Load(ctx)
+	docs, err := loader.Load(ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	// Enrich metadata with source file path
+	for i := range docs {
+		if docs[i].Metadata == nil {
+			docs[i].Metadata = make(map[string]any)
+		}
+		docs[i].Metadata["source"] = filePath
+	}
+
+	return docs, nil
 }
 
 // SplitDocuments splits documents using RecursiveCharacterTextSplitter

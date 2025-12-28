@@ -4,4 +4,4 @@ bin/
 *.swp
 *.swo
 .idea/
-data/uploads/*
+data/uploads/
