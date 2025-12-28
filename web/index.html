@@ -1,0 +1,533 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>RAG Knowledge Base</title>
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; height: 100vh; display: flex; overflow: hidden; background-color: #fff; }
+        
+        /* Sidebar */
+        .sidebar {
+            width: 260px;
+            background-color: #202123;
+            color: #ececf1;
+            display: flex;
+            flex-direction: column;
+            padding: 10px;
+            border-right: 1px solid #4d4d4f;
+        }
+        .sidebar-header {
+            padding: 10px;
+            margin-bottom: 10px;
+        }
+        .new-chat-btn {
+            width: 100%;
+            padding: 10px;
+            background-color: transparent;
+            border: 1px solid #565869;
+            color: white;
+            border-radius: 5px;
+            cursor: pointer;
+            text-align: left;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            transition: background-color 0.2s;
+        }
+        .new-chat-btn:hover { background-color: #2a2b32; }
+        
+        .upload-section {
+            margin-top: auto; /* Push to bottom */
+            padding: 10px;
+            background-color: #343541;
+            border-radius: 5px;
+            border-top: 1px solid #4d4d4f;
+        }
+        .upload-section h3 { font-size: 0.9em; margin-bottom: 10px; color: #c5c5d2; }
+        .file-input-wrapper {
+            position: relative;
+            overflow: hidden;
+            display: inline-block;
+            width: 100%;
+        }
+        .file-input-wrapper input[type=file] {
+            font-size: 100px;
+            position: absolute;
+            left: 0;
+            top: 0;
+            opacity: 0;
+            cursor: pointer;
+        }
+        .upload-btn {
+            width: 100%;
+            padding: 8px;
+            background-color: #444654;
+            color: white;
+            border: 1px solid #565869;
+            border-radius: 4px;
+            cursor: pointer;
+            text-align: center;
+            font-size: 0.9em;
+        }
+        .upload-btn:hover { background-color: #505260; }
+        
+        /* Session List */
+        .session-list {
+            flex: 1;
+            overflow-y: auto;
+            margin-bottom: 20px;
+            display: flex;
+            flex-direction: column;
+            gap: 5px;
+        }
+        .session-item {
+            padding: 10px;
+            font-size: 0.9em;
+            color: #ececf1;
+            border-radius: 5px;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            transition: background-color 0.2s;
+        }
+        .session-item:hover { background-color: #2a2b32; }
+        .session-item.active { background-color: #343541; }
+
+        .file-list {
+            margin-top: 10px;
+            max-height: 150px;
+            overflow-y: auto;
+            border-top: 1px solid #4d4d4f;
+            padding-top: 10px;
+        }
+        .file-item {
+            padding: 6px 10px;
+            font-size: 0.85em;
+            color: #c5c5d2;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            cursor: default;
+        }
+        
+        /* Main Chat Area */
+        .main-content {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            background-color: #fff;
+            position: relative;
+        }
+        
+        #chat-container {
+            flex: 1;
+            overflow-y: auto;
+            padding-bottom: 120px; /* Space for input area */
+            scroll-behavior: smooth;
+        }
+        
+        .message-row {
+            display: flex;
+            padding: 24px calc(50% - 350px); /* Center content with max width */
+            border-bottom: 1px solid rgba(0,0,0,0.05);
+            gap: 20px;
+        }
+        
+        @media (max-width: 800px) {
+            .message-row { padding: 20px; }
+            .sidebar { display: none; } /* Hide sidebar on mobile for now */
+        }
+        
+        .message-row.user { background-color: #fff; }
+        .message-row.model { background-color: #f7f7f8; }
+        
+        .avatar {
+            width: 30px;
+            height: 30px;
+            border-radius: 2px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            flex-shrink: 0;
+        }
+        .user .avatar { background-color: #5436DA; color: white; }
+        .model .avatar { background-color: #19C37D; color: white; }
+        
+        .message-content {
+            flex: 1;
+            line-height: 1.6;
+            color: #374151;
+            font-size: 1rem;
+            overflow-wrap: break-word;
+        }
+        
+        .source-tag {
+            font-size: 0.8em;
+            color: #6b7280;
+            margin-top: 8px;
+            padding-top: 8px;
+            border-top: 1px solid #e5e7eb;
+        }
+        
+        /* Input Area */
+        .input-area {
+            position: absolute;
+            bottom: 0;
+            left: 0;
+            right: 0;
+            background: linear-gradient(180deg, rgba(255,255,255,0) 0%, #fff 20%);
+            padding: 20px calc(50% - 350px) 40px;
+        }
+        
+        .input-container {
+            position: relative;
+            border: 1px solid rgba(0,0,0,0.1);
+            border-radius: 12px;
+            box-shadow: 0 0 10px rgba(0,0,0,0.05);
+            background: white;
+            display: flex;
+            align-items: center;
+            padding: 10px;
+        }
+        
+        textarea {
+            width: 100%;
+            border: none;
+            resize: none;
+            height: 24px;
+            max-height: 200px;
+            padding: 0 10px;
+            font-family: inherit;
+            font-size: 1rem;
+            outline: none;
+            overflow-y: hidden;
+        }
+        
+        .send-btn {
+            background: transparent;
+            border: none;
+            color: #ccc;
+            cursor: pointer;
+            padding: 5px;
+            display: flex;
+            align-items: center;
+            transition: color 0.2s;
+        }
+        .send-btn.active { color: #19C37D; }
+        
+        /* Icons */
+        .icon { width: 20px; height: 20px; }
+    </style>
+</head>
+<body>
+    <div class="sidebar">
+        <div class="sidebar-header">
+            <button class="new-chat-btn" onclick="startNewChat()">
+                <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
+                New Chat
+            </button>
+        </div>
+        
+        <div class="session-list" id="session-list">
+            <!-- Sessions will appear here -->
+        </div>
+        
+        <div class="upload-section">
+            <div class="file-list" id="file-list">
+                <!-- Uploaded files will appear here -->
+            </div>
+            <h3 style="margin-top: 10px;">Upload Document</h3>
+            <div class="file-input-wrapper">
+                <button class="upload-btn" id="upload-btn-text">Choose File & Upload</button>
+                <input type="file" id="file-input" accept=".md,.txt,.pdf" onchange="handleFileUpload(this)">
+            </div>
+            <div id="upload-status" style="font-size: 0.8em; margin-top: 5px; color: #ccc;"></div>
+        </div>
+    </div>
+
+    <div class="main-content">
+        <div id="chat-container">
+            <!-- Messages will appear here -->
+        </div>
+
+        <div class="input-area">
+            <div class="input-container">
+                <textarea id="query-input" placeholder="Send a message..." rows="1" oninput="autoResize(this)" onkeypress="handleKeyPress(event)"></textarea>
+                <button class="send-btn" id="send-btn" onclick="sendMessage()">
+                    <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="22" y1="2" x2="11" y2="13"></line><polygon points="22 2 15 22 11 13 2 9 22 2"></polygon></svg>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const chatContainer = document.getElementById('chat-container');
+        const queryInput = document.getElementById('query-input');
+        const sendBtn = document.getElementById('send-btn');
+        const sessionListEl = document.getElementById('session-list');
+        const fileList = document.getElementById('file-list');
+        
+        // State
+        let sessions = JSON.parse(localStorage.getItem('chatSessions') || '[]');
+        let currentSessionId = null;
+        let uploadedFiles = JSON.parse(localStorage.getItem('uploadedFiles') || '[]');
+
+        // Initialize
+        if (sessions.length === 0) {
+            createNewSession();
+        } else {
+            // Load last active session or most recent
+            const lastId = localStorage.getItem('lastActiveSessionId');
+            if (lastId && sessions.some(s => s.id === lastId)) {
+                loadSession(lastId);
+            } else {
+                loadSession(sessions[0].id);
+            }
+        }
+        renderSessionList();
+        renderFileList();
+
+        function generateId() {
+            return Date.now().toString(36) + Math.random().toString(36).substr(2);
+        }
+
+        function createNewSession() {
+            const newSession = {
+                id: generateId(),
+                title: 'New Chat',
+                messages: [],
+                timestamp: Date.now()
+            };
+            sessions.unshift(newSession); // Add to top
+            saveSessions();
+            loadSession(newSession.id);
+            renderSessionList();
+        }
+
+        function startNewChat() {
+            // No confirmation needed anymore as history is saved
+            createNewSession();
+        }
+
+        function saveSessions() {
+            localStorage.setItem('chatSessions', JSON.stringify(sessions));
+        }
+
+        function loadSession(sessionId) {
+            currentSessionId = sessionId;
+            localStorage.setItem('lastActiveSessionId', sessionId);
+            const session = sessions.find(s => s.id === sessionId);
+            if (!session) return;
+
+            // Update UI
+            chatContainer.innerHTML = '';
+            
+            // Render messages
+            if (session.messages.length === 0) {
+                 appendMessage('model', "Hello! I'm your AI assistant. You can upload documents on the left and ask me questions about them.", [], false);
+            } else {
+                session.messages.forEach(msg => {
+                    appendMessage(msg.role, msg.content, msg.sources, false);
+                });
+            }
+
+            // Update active state in list
+            renderSessionList();
+        }
+
+        function renderSessionList() {
+            sessionListEl.innerHTML = '';
+            sessions.forEach(session => {
+                const div = document.createElement('div');
+                div.className = `session-item ${session.id === currentSessionId ? 'active' : ''}`;
+                div.onclick = () => loadSession(session.id);
+                div.innerHTML = `
+                    <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path></svg>
+                    <span>${session.title}</span>
+                `;
+                sessionListEl.appendChild(div);
+            });
+        }
+
+        function updateSessionTitle(sessionId, firstMessage) {
+            const session = sessions.find(s => s.id === sessionId);
+            if (session && session.title === 'New Chat') {
+                session.title = firstMessage.length > 20 ? firstMessage.substring(0, 20) + '...' : firstMessage;
+                saveSessions();
+                renderSessionList();
+            }
+        }
+
+        function autoResize(textarea) {
+            textarea.style.height = 'auto';
+            textarea.style.height = textarea.scrollHeight + 'px';
+            if (textarea.value.trim().length > 0) {
+                sendBtn.classList.add('active');
+            } else {
+                sendBtn.classList.remove('active');
+            }
+        }
+
+        function handleKeyPress(e) {
+            if (e.key === 'Enter' && !e.shiftKey) {
+                e.preventDefault();
+                sendMessage();
+            }
+        }
+
+        function renderFileList() {
+            fileList.innerHTML = '';
+            if (uploadedFiles.length === 0) {
+                fileList.innerHTML = '<div style="padding: 10px; font-size: 0.8em; color: #666;">No files uploaded yet.</div>';
+                return;
+            }
+            uploadedFiles.forEach(file => {
+                const div = document.createElement('div');
+                div.className = 'file-item';
+                div.innerHTML = `
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline></svg>
+                    <span style="white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${file}</span>
+                `;
+                fileList.appendChild(div);
+            });
+        }
+
+        async function handleFileUpload(input) {
+            const file = input.files[0];
+            if (!file) return;
+
+            const formData = new FormData();
+            formData.append('file', file);
+            
+            const btn = document.getElementById('upload-btn-text');
+            const status = document.getElementById('upload-status');
+            
+            const originalText = btn.textContent;
+            btn.textContent = 'Uploading...';
+            status.textContent = '';
+
+            try {
+                const response = await fetch('/api/v1/upload', {
+                    method: 'POST',
+                    body: formData
+                });
+                const data = await response.json();
+                
+                if (response.ok) {
+                    status.textContent = 'Done!';
+                    status.style.color = '#19C37D';
+                    
+                    // Add to list if not exists
+                    if (!uploadedFiles.includes(file.name)) {
+                        uploadedFiles.push(file.name);
+                        localStorage.setItem('uploadedFiles', JSON.stringify(uploadedFiles));
+                        renderFileList();
+                    }
+                } else {
+                    status.textContent = 'Error: ' + data.error;
+                    status.style.color = '#ff6b6b';
+                }
+            } catch (err) {
+                status.textContent = 'Error: ' + err.message;
+                status.style.color = '#ff6b6b';
+            } finally {
+                btn.textContent = originalText;
+                input.value = ''; // Reset
+                setTimeout(() => { status.textContent = ''; }, 3000);
+            }
+        }
+
+        function appendMessage(role, content, sources = [], save = true) {
+            const div = document.createElement('div');
+            div.className = `message-row ${role}`;
+            
+            const avatarSvg = role === 'user' 
+                ? '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>'
+                : '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="10" rx="2"/><circle cx="12" cy="5" r="2"/><path d="M12 7v4"/><line x1="8" y1="16" x2="8" y2="16"/><line x1="16" y1="16" x2="16" y2="16"/></svg>';
+
+            let htmlContent = content.replace(/\n/g, '<br>');
+            if (sources && sources.length > 0) {
+                htmlContent += `<div class="source-tag">Sources: ${sources.join(', ')}</div>`;
+            }
+
+            div.innerHTML = `
+                <div class="avatar">${avatarSvg}</div>
+                <div class="message-content">${htmlContent}</div>
+            `;
+            
+            chatContainer.appendChild(div);
+            // Scroll to bottom
+            window.scrollTo(0, document.body.scrollHeight);
+            chatContainer.scrollTop = chatContainer.scrollHeight;
+
+            if (save && currentSessionId) {
+                const session = sessions.find(s => s.id === currentSessionId);
+                if (session) {
+                    session.messages.push({ role, content, sources });
+                    saveSessions();
+                }
+            }
+        }
+
+        async function sendMessage() {
+            const query = queryInput.value.trim();
+            if (!query) return;
+
+            queryInput.value = '';
+            queryInput.style.height = 'auto'; // Reset height
+            sendBtn.classList.remove('active');
+            
+            // Update title if needed
+            updateSessionTitle(currentSessionId, query);
+
+            appendMessage('user', query);
+
+            // Show loading
+            const loadingDiv = document.createElement('div');
+            loadingDiv.className = 'message-row model';
+            loadingDiv.id = 'loading-msg';
+            loadingDiv.innerHTML = `
+                <div class="avatar"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="10" rx="2"/><circle cx="12" cy="5" r="2"/><path d="M12 7v4"/><line x1="8" y1="16" x2="8" y2="16"/><line x1="16" y1="16" x2="16" y2="16"/></svg></div>
+                <div class="message-content">Thinking...</div>
+            `;
+            chatContainer.appendChild(loadingDiv);
+            chatContainer.scrollTop = chatContainer.scrollHeight;
+
+            // Get history for context
+            const session = sessions.find(s => s.id === currentSessionId);
+            const history = session ? session.messages.map(m => ({role: m.role, content: m.content})) : [];
+
+            try {
+                const response = await fetch('/api/v1/chat', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ 
+                        query: query,
+                        history: history
+                    })
+                });
+
+                const data = await response.json();
+                
+                // Remove loading
+                document.getElementById('loading-msg').remove();
+
+                if (response.ok) {
+                    appendMessage('model', data.answer, data.sources);
+                } else {
+                    appendMessage('model', `Error: ${data.error}`);
+                }
+            } catch (err) {
+                document.getElementById('loading-msg').remove();
+                appendMessage('model', `Network Error: ${err.message}`);
+            }
+        }
+    </script>
+</body>
+</html>

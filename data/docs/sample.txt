@@ -1,0 +1,7 @@
+This is a sample text file for testing the RAG system.
+It contains simple text that will be loaded and split into chunks.
+RAG stands for Retrieval-Augmented Generation.
+It combines the power of LLMs with external knowledge bases.
+Deepseek is a powerful LLM.
+Zhipu provides excellent embedding models.
+LangChainGo makes it easy to build LLM applications in Go.

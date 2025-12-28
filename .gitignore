@@ -1,0 +1,7 @@
+.env
+tests/.env
+bin/
+*.swp
+*.swo
+.idea/
+data/uploads/*
