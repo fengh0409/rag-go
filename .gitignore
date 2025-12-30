@@ -1,6 +1,7 @@
 .env
 tests/.env
 bin/
+main
 *.swp
 *.swo
 .idea/

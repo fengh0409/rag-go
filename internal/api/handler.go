@@ -7,10 +7,12 @@ import (
 	"path/filepath"
 
 	"rag-go/internal/loader"
+	"rag-go/internal/logger"
 	"rag-go/internal/store"
 
 	"github.com/gin-gonic/gin"
 	"github.com/tmc/langchaingo/llms"
+	"go.uber.org/zap"
 )
 
 type RAGHandler struct {
@@ -40,6 +42,13 @@ func (h *RAGHandler) Upload(c *gin.Context) {
 		return
 	}
 
+	// Limit file size to 20MB
+	const maxFileSize = 20 * 1024 * 1024 // 20MB
+	if file.Size > maxFileSize {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "File size exceeds 20MB limit"})
+		return
+	}
+
 	// Validate file extension
 	ext := filepath.Ext(file.Filename)
 	if ext != ".md" && ext != ".txt" && ext != ".pdf" {
@@ -65,20 +74,12 @@ func (h *RAGHandler) Upload(c *gin.Context) {
 	ctx := c.Request.Context()
 	docs, err := loader.LoadDocument(ctx, dst)
 	if err != nil {
-		fmt.Printf("Error loading document %s: %v\n", dst, err)
+		logger.Log.Error("Error loading document", zap.String("path", dst), zap.Error(err))
 		c.JSON(http.StatusInternalServerError, gin.H{"error": fmt.Sprintf("Failed to load document: %v", err)})
 		return
 	}
 
-	fmt.Printf("Loaded document %s, got %d documents/pages\n", dst, len(docs))
-	if len(docs) > 0 {
-		fmt.Printf("First doc content length: %d\n", len(docs[0].PageContent))
-		if len(docs[0].PageContent) > 100 {
-			fmt.Printf("First 100 chars: %s\n", docs[0].PageContent[:100])
-		} else {
-			fmt.Printf("Content: %s\n", docs[0].PageContent)
-		}
-	}
+	logger.Log.Info("Loaded document", zap.String("path", dst), zap.Int("pages", len(docs)))
 
 	// Split documents
 	chunks, err := loader.SplitDocuments(docs, 500, 50)
@@ -86,7 +87,7 @@ func (h *RAGHandler) Upload(c *gin.Context) {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": fmt.Sprintf("Failed to split document: %v", err)})
 		return
 	}
-	fmt.Printf("Split into %d chunks\n", len(chunks))
+	logger.Log.Info("Split document", zap.Int("chunks", len(chunks)))
 
 	// Add to store
 	if err := h.store.AddDocuments(ctx, chunks); err != nil {
@@ -131,10 +132,7 @@ func (h *RAGHandler) Chat(c *gin.Context) {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": fmt.Sprintf("failed to search documents: %v", err)})
 		return
 	}
-	fmt.Printf("Retrieved %d documents for query: %s\n", len(relevantDocs), req.Query)
-	for i, doc := range relevantDocs {
-		fmt.Printf("Doc %d: %s\n", i, doc.PageContent)
-	}
+	logger.Log.Info("Retrieved documents", zap.Int("count", len(relevantDocs)), zap.String("query", req.Query))
 
 	// 2. Build context
 	contextContent := ""
@@ -160,7 +158,7 @@ func (h *RAGHandler) Chat(c *gin.Context) {
 
 	uploadedFiles, err := getUploadedFiles()
 	if err != nil {
-		fmt.Printf("Error getting uploaded files: %v\n", err)
+		logger.Log.Error("Error getting uploaded files", zap.Error(err))
 	}
 
 	prompt := fmt.Sprintf(`你是一个有用的助手。请使用以下检索到的上下文来回答问题。

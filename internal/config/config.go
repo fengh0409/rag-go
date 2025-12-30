@@ -13,6 +13,7 @@ type Config struct {
 	ZhipuAPIKey         string
 	ZhipuEmbeddingModel string
 	ChromaURL           string
+	ServerPort          string
 }
 
 func LoadConfig() *Config {
@@ -25,8 +26,9 @@ func LoadConfig() *Config {
 		DeepseekAPIKey:      getEnv("DEEPSEEK_API_KEY", ""),
 		DeepseekModel:       getEnv("DEEPSEEK_MODEL", "deepseek-chat"),
 		ZhipuAPIKey:         getEnv("ZHIPU_API_KEY", ""),
-		ZhipuEmbeddingModel: getEnv("ZHIPU_EMBEDDING_MODEL", "embedding-2"),
+		ZhipuEmbeddingModel: getEnv("ZHIPU_EMBEDDING_MODEL", "embedding-3"),
 		ChromaURL:           getEnv("CHROMA_URL", "http://localhost:8000"),
+		ServerPort:          getEnv("SERVER_PORT", ":8081"),
 	}
 }
 
